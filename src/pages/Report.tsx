@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useStore } from '../data/store.ts'
-import { netPnl, tradeDate, unitOf } from '../lib/calc.ts'
+import { netPnl, reviewLabel, tradeDate, unitOf } from '../lib/calc.ts'
 import { addDays, formatDateLong, formatDateTime, inRange, todayKey, type Range } from '../lib/date.ts'
 import { fmtSigned, tone } from '../lib/format.ts'
 import { dailySeries, dimensions, groupBy, insights, summarize } from '../lib/stats.ts'
@@ -58,7 +58,7 @@ function TradeSheet({ trade, images, onSettled }: { trade: Trade; images: boolea
       {(
         [
           ['진입 근거', trade.reason],
-          ['복기', trade.review],
+          [reviewLabel(trade), trade.review],
           ['다음에는', trade.lesson],
         ] as const
       ).map(

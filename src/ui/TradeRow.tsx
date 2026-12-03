@@ -1,6 +1,7 @@
 import { isNasdaq, netPnl, points, roe } from '../lib/calc.ts'
 import { fmtPct, fmtPoints, fmtSigned, tone } from '../lib/format.ts'
 import type { Trade } from '../lib/types.ts'
+import { StoredImage } from './Images.tsx'
 
 export function sideLabel(t: Trade) {
   const side = t.side === 'long' ? '롱' : '숏'
@@ -43,6 +44,38 @@ export function TradeRow({ trade, showDate = false }: { trade: Trade; showDate?:
             <span className="hint">{returnLabel(trade)}</span>
           </>
         )}
+      </div>
+    </a>
+  )
+}
+
+/** 차트 보기: 첫 번째 캡처와 손익 */
+export function TradeCard({ trade }: { trade: Trade }) {
+  const pnl = netPnl(trade)
+  const date = (trade.exitAt || trade.entryAt).slice(0, 10).replaceAll('-', '.')
+  const [first] = trade.images
+  return (
+    <a className="trade-card" href={`#/trade/${trade.id}`}>
+      <div className="trade-card-image">
+        {first ? (
+          <StoredImage path={first.path} alt={first.caption || `${trade.symbol} 차트 캡처`} />
+        ) : (
+          <span className="img-placeholder">캡처 없음</span>
+        )}
+      </div>
+      <div className="row between">
+        <div className="row gap-s">
+          <strong>{trade.symbol}</strong>
+          <SideBadge trade={trade} />
+        </div>
+        {pnl === null ? <span className="badge">보유 중</span> : <strong className={tone(pnl)}>{fmtSigned(pnl)}</strong>}
+      </div>
+      <div className="row between hint">
+        <span>
+          {date}
+          {trade.images.length > 1 && ` · 사진 ${trade.images.length}`}
+        </span>
+        {pnl !== null && <span>{returnLabel(trade)}</span>}
       </div>
     </a>
   )

@@ -732,6 +732,16 @@ details summary {
   font-size: 14px;
   padding: 6px 0;
 }
+details > .field {
+  margin-top: 12px;
+}
+.visually-hidden + .hint {
+  margin-left: auto;
+}
+/* 바탕색과 같은 홈이 묻히지 않게 */
+.page-header .segmented {
+  background: var(--fill-hover);
+}
 pre {
   white-space: pre-wrap;
   max-height: 240px;
@@ -976,6 +986,65 @@ code {
   height: 100%;
   object-fit: contain;
 }
+.attach.large .thumbs {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0 0 12px;
+}
+.attach.large .thumb {
+  display: block;
+  width: 100%;
+  min-height: 120px;
+  aspect-ratio: auto;
+}
+.attach.large .thumb img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 80dvh;
+  margin: 0 auto;
+}
+/* 캡처를 크게 보는 화면은 본문도 넓게 */
+@media screen {
+  main:has(.attach.large) {
+    max-width: 1240px;
+  }
+}
+
+/* 매매 목록의 차트 보기 */
+.gallery {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+}
+.trade-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+}
+.trade-card:hover {
+  box-shadow: var(--shadow);
+}
+.trade-card-image {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--fill);
+}
+.trade-card-image img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
 .img-placeholder {
   display: inline-block;
   padding: 16px;
@@ -1186,6 +1255,10 @@ figcaption {
   .tooltip,
   details {
     display: none !important;
+  }
+  /* 브라우저 메뉴로 매매 화면을 바로 인쇄해도 적어 둔 글은 남긴다 */
+  details.notes[open] {
+    display: block !important;
   }
   .shell {
     display: block;

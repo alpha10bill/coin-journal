@@ -4,22 +4,35 @@ import { formatDateLong } from '../lib/date.ts'
 import { fmtSigned, tone } from '../lib/format.ts'
 import { useStore } from '../data/store.ts'
 import type { Trade } from '../lib/types.ts'
-import { Empty, PageHeader } from '../ui/common.tsx'
+import { Empty, PageHeader, Segmented } from '../ui/common.tsx'
 import { useMarket } from '../ui/market.tsx'
-import { TradeRow } from '../ui/TradeRow.tsx'
+import { TradeCard, TradeRow } from '../ui/TradeRow.tsx'
 
 const initial = { q: '', side: 'all', result: 'all', tag: 'all', review: 'all' }
 // 상세 화면에 다녀와도 필터가 유지되게 밖에 둔다
 let remembered = initial
 let visibleIds: string[] = []
-let rememberedLimit = 100
+let rememberedPages = 1
 let rememberedScroll = 0
+
+type View = 'list' | 'chart'
+const VIEW_KEY = 'coin-journal.trades-view'
+// 차트 보기는 이미지를 불러오므로 한 번에 적게 보여준다
+const PAGE_SIZE = { list: 100, chart: 24 }
+
+function readView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'chart' ? 'chart' : 'list'
+  } catch {
+    return 'list'
+  }
+}
 
 export const tradesScroll = () => rememberedScroll
 
 export function showPendingReviews() {
   remembered = { ...initial, review: 'todo' }
-  rememberedLimit = 100
+  rememberedPages = 1
   rememberedScroll = 0
 }
 
@@ -49,12 +62,23 @@ export function Trades() {
   const { trades: all } = useStore()
   const { trades, picker, unit } = useMarket(all)
   const [f, setF] = useState(remembered)
-  const [limit, setLimitState] = useState(rememberedLimit)
-  const setLimit = (n: number) => setLimitState((rememberedLimit = n))
+  const [pages, setPagesState] = useState(rememberedPages)
+  const setPages = (n: number) => setPagesState((rememberedPages = n))
+  const [view, setViewState] = useState(readView)
+  const limit = pages * PAGE_SIZE[view]
+  const setView = (next: View) => {
+    setViewState(next)
+    setPages(1)
+    try {
+      localStorage.setItem(VIEW_KEY, next)
+    } catch {
+      /* 이번 화면에서만 유지 */
+    }
+  }
   const update = (patch: Partial<typeof initial>) => {
     remembered = { ...f, ...patch }
     setF(remembered)
-    setLimit(100)
+    setPages(1)
   }
   const filtered = trades.filter((t) => matches(t, f))
   visibleIds = filtered.map((t) => t.id)
@@ -74,6 +98,15 @@ export function Trades() {
     // 상세로 넘어가기 직전의 스크롤 위치를 기억한다
     <div className="page" onClickCapture={() => (rememberedScroll = window.scrollY)}>
       <PageHeader title="매매" sub={`${trades.length}건 · 복기 대기 ${todo}건`}>
+        <Segmented
+          label="보기"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'list', label: '목록' },
+            { value: 'chart', label: '차트' },
+          ]}
+        />
         <a className="btn primary" href="#/new">
           매매 기록하기
         </a>
@@ -132,7 +165,16 @@ export function Trades() {
                   </b>
                 </p>
               )}
-              {[...groups].map(([date, list]) => (
+              {view === 'chart' ? (
+                <ul className="gallery">
+                  {filtered.slice(0, limit).map((t) => (
+                    <li key={t.id}>
+                      <TradeCard trade={t} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                [...groups].map(([date, list]) => (
                 <section key={date} className="card list-card">
                   <a className="day-head" href={`#/day/${date}`}>
                     <span>{formatDateLong(date)}</span>
@@ -142,9 +184,10 @@ export function Trades() {
                     <TradeRow key={t.id} trade={t} />
                   ))}
                 </section>
-              ))}
+                ))
+              )}
               {filtered.length > limit && (
-                <button type="button" className="btn wide" onClick={() => setLimit(limit + 100)}>
+                <button type="button" className="btn wide" onClick={() => setPages(pages + 1)}>
                   더 보기
                 </button>
               )}

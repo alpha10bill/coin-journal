@@ -133,6 +133,7 @@ export function AutoText({
   value,
   placeholder,
   rows = 5,
+  labelHidden = false,
   onSave,
 }: {
   /** 저장 전에 창이 닫혀도 되살릴 수 있게 하는 식별자 */
@@ -141,6 +142,8 @@ export function AutoText({
   value: string
   placeholder?: string
   rows?: number
+  /** 바깥에 이미 제목이 있을 때 */
+  labelHidden?: boolean
   onSave: (value: string, base: string) => Promise<unknown>
 }) {
   const id = useId()
@@ -189,7 +192,9 @@ export function AutoText({
   return (
     <div className="field">
       <div className="row between">
-        <label htmlFor={id}>{label}</label>
+        <label htmlFor={id} className={labelHidden ? 'visually-hidden' : undefined}>
+          {label}
+        </label>
         <span className="hint" aria-live="polite">
           {status === 'saved' ? '저장됨' : status === 'error' ? '저장하지 못했어요. 내용을 복사해 두세요' : ''}
         </span>

@@ -73,4 +73,8 @@ export function holdingMinutes(t: Trade): number | null {
 /** 손익이 귀속되는 날짜: 청산했으면 청산일, 아니면 진입일 */
 export const tradeDate = (t: Trade) => (t.exitAt || t.entryAt).slice(0, 10)
 
-export const isReviewed = (t: Trade) => t.review.trim() !== '' || t.lesson.trim() !== ''
+/** 차트 캡처나 메모를 남겼으면 복기한 매매 */
+export const isReviewed = (t: Trade) => t.images.length > 0 || t.review.trim() !== '' || t.lesson.trim() !== ''
+
+/** 진입 근거·다음에는 칸을 쓴 기록은 세 칸을 그대로 보여주고, 아니면 메모 한 칸만 쓴다 */
+export const reviewLabel = (t: Trade) => (t.reason.trim() || t.lesson.trim() ? '복기' : '메모')

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { patchTradeText, setTradeDeleted, updateTrade, useStore } from '../data/store.ts'
 import { holdingMinutes, isNasdaq, margin, MNQ_POINT_VALUE, netPnl, points, positionValue, quantity, tradeDate, unitOf } from '../lib/calc.ts'
 import { formatDateTime, formatDuration } from '../lib/date.ts'
@@ -71,6 +71,54 @@ export function Tags({ trade }: { trade: Trade }) {
         </div>
       ))}
     </dl>
+  )
+}
+
+/** 평소에는 접어 두는 메모 한 칸. 전에 세 칸을 나눠 쓴 기록은 그대로 보여준다 */
+function Notes({ trade }: { trade: Trade }) {
+  const hasText = !!(trade.reason || trade.review || trade.lesson)
+  const [open, setOpen] = useState(hasText)
+  // 한 번 나눠 쓴 칸이 보였으면 계속 보여준다. 글을 지우는 도중에 칸이 사라지면 안 된다
+  const hasSplit = !!(trade.reason || trade.lesson)
+  const [latched, setLatched] = useState(hasSplit)
+  const split = latched || hasSplit
+  useEffect(() => {
+    if (hasText) setOpen(true)
+  }, [hasText])
+  useEffect(() => {
+    if (hasSplit) setLatched(true)
+  }, [hasSplit])
+
+  return (
+    <section className="card">
+      <details className="notes" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>{split ? '글 기록' : '메모 (선택)'}</summary>
+        {split && (
+          <div className="field">
+            <span className="label">진입 근거</span>
+            <p className="prose">{trade.reason || <span className="muted">적어 둔 진입 근거가 없어요.</span>}</p>
+          </div>
+        )}
+        <AutoText
+          target={`trade:${trade.id}:review`}
+          label={split ? '복기' : '메모'}
+          labelHidden={!split}
+          value={trade.review}
+          placeholder="나중에 검색하고 싶은 말을 적어 두세요"
+          rows={split ? 7 : 3}
+          onSave={(value, base) => patchTradeText(trade.id, 'review', value, base)}
+        />
+        {split && (
+          <AutoText
+            target={`trade:${trade.id}:lesson`}
+            label="다음에는"
+            value={trade.lesson}
+            rows={3}
+            onSave={(value, base) => patchTradeText(trade.id, 'lesson', value, base)}
+          />
+        )}
+      </details>
+    </section>
   )
 }
 
@@ -155,6 +203,18 @@ export function TradeDetail({ id }: { id: string }) {
             </button>
           </div>
         </div>
+      </section>
+
+      <section className="card">
+        <h2>차트 이미지</h2>
+        <ImageAttach
+          large
+          images={trade.images}
+          onChange={(fn) => void updateTrade(trade.id, (t) => ({ ...t, images: fn(t.images) })).catch((e) => toast(errorMessage(e)))}
+        />
+      </section>
+
+      <section className="card">
         <div className="stats compact">
           {tradeFacts(trade).map(([label, value]) => (
             <Stat key={label} label={label} value={value} />
@@ -166,37 +226,7 @@ export function TradeDetail({ id }: { id: string }) {
         </a>
       </section>
 
-      <section className="card">
-        <h2>차트 이미지</h2>
-        <ImageAttach
-          images={trade.images}
-          onChange={(fn) => void updateTrade(trade.id, (t) => ({ ...t, images: fn(t.images) })).catch((e) => toast(errorMessage(e)))}
-        />
-      </section>
-
-      <section className="card">
-        <h2>진입 근거</h2>
-        <p className="prose">{trade.reason || <span className="muted">적어 둔 진입 근거가 없어요.</span>}</p>
-      </section>
-
-      <section className="card">
-        <AutoText
-          target={`trade:${trade.id}:review`}
-          label="복기"
-          value={trade.review}
-          placeholder="계획대로 됐나요? 잘한 점과 아쉬운 점은 무엇인가요?"
-          rows={7}
-          onSave={(value, base) => patchTradeText(trade.id, 'review', value, base)}
-        />
-        <AutoText
-          target={`trade:${trade.id}:lesson`}
-          label="다음에는"
-          value={trade.lesson}
-          placeholder="같은 상황이 오면 어떻게 할 건가요?"
-          rows={3}
-          onSave={(value, base) => patchTradeText(trade.id, 'lesson', value, base)}
-        />
-      </section>
+      <Notes trade={trade} />
     </div>
   )
 }

@@ -113,6 +113,12 @@ function Editor({
   const formRef = useRef<HTMLFormElement>(null)
   const stash = useRef<Partial<Record<FormValues['market'], Partial<FormValues>>>>({})
   const scaledFee = useRef<string | null>(null)
+  // 처음 상태로 고정한다. 글을 지우는 도중에 칸이 사라지면 안 된다
+  const [notes] = useState(() => ({
+    reason: !!(values.reason || base?.reason),
+    lesson: !!(values.lesson || base?.lesson),
+    open: !!(values.reason || values.review || values.lesson),
+  }))
 
   /* 임시 저장: 화면을 벗어나거나 새로고침해도 작성 중인 내용이 남는다 */
   useEffect(() => {
@@ -224,6 +230,11 @@ function Editor({
           </button>
         </div>
       )}
+
+      <section className="card">
+        <h2>차트 이미지</h2>
+        <ImageAttach large liveCaption images={v.images} onBusy={setBusy} onChange={(fn) => update((p) => ({ ...p, images: fn(p.images) }))} />
+      </section>
 
       <section className="card">
         <div className="row wrap">
@@ -388,24 +399,27 @@ function Editor({
       </section>
 
       <section className="card">
-        <h2>차트 이미지</h2>
-        <ImageAttach liveCaption images={v.images} onBusy={setBusy} onChange={(fn) => update((p) => ({ ...p, images: fn(p.images) }))} />
-      </section>
-
-      <section className="card">
-        <h2>기록</h2>
-        {(
-          [
-            ['reason', '진입 근거', '왜 이 자리에서 들어갔나요? 손절과 목표는 어디였나요?'],
-            ['review', '복기', '계획대로 됐나요? 잘한 점과 아쉬운 점은 무엇인가요?'],
-            ['lesson', '다음에는', '같은 상황이 오면 어떻게 할 건가요?'],
-          ] as const
-        ).map(([key, label, placeholder]) => (
-          <div className="field" key={key}>
-            <label htmlFor={`f-${key}`}>{label}</label>
-            <textarea id={`f-${key}`} rows={key === 'lesson' ? 3 : 5} placeholder={placeholder} value={v[key]} onChange={(e) => set(key, e.target.value)} />
-          </div>
-        ))}
+        <details open={notes.open}>
+          <summary>{notes.reason || notes.lesson ? '글 기록' : '메모 (선택)'}</summary>
+          {notes.reason || notes.lesson ? (
+            (
+              [
+                ['reason', '진입 근거'],
+                ['review', '복기'],
+                ['lesson', '다음에는'],
+              ] as const
+            ).map(([key, label]) => (
+              <div className="field" key={key}>
+                <label htmlFor={`f-${key}`}>{label}</label>
+                <textarea id={`f-${key}`} rows={key === 'lesson' ? 3 : 5} value={v[key]} onChange={(e) => set(key, e.target.value)} />
+              </div>
+            ))
+          ) : (
+            <div className="field">
+              <textarea aria-label="메모" rows={3} placeholder="나중에 검색하고 싶은 말을 적어 두세요" value={v.review} onChange={(e) => set('review', e.target.value)} />
+            </div>
+          )}
+        </details>
       </section>
 
       <div className="form-actions">

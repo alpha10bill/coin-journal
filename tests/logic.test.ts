@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseBackup } from '../src/data/backup.ts'
 import { gitBlobSha } from '../src/data/bytes.ts'
-import { margin, netPnl, quantity, roe, tradeDate } from '../src/lib/calc.ts'
+import { isReviewed, margin, netPnl, quantity, reviewLabel, roe, tradeDate } from '../src/lib/calc.ts'
 import { rangeFor } from '../src/lib/date.ts'
 import { emptyForm, formFromTrade, parseNum, rebaseForm, rebaseOrigin, tradeFromForm, validate } from '../src/lib/form.ts'
 import { merge3 } from '../src/lib/merge.ts'
@@ -196,5 +196,19 @@ describe('2차 리뷰: 병합과 임시 저장', () => {
     const base = trade({ images: [{ path: 'images/a.png', caption: '' }] })
     const { merged } = merge3(base, { ...base, images: [{ path: 'images/a.png', caption: '설명' }] }, { ...base, images: [] }, 'theirs')
     expect(merged.images).toEqual([{ path: 'images/a.png', caption: '설명' }])
+  })
+})
+
+describe('캡처 중심 복기', () => {
+  it('캡처나 메모가 있으면 복기한 매매로 친다', () => {
+    expect(isReviewed(trade())).toBe(false)
+    expect(isReviewed(trade({ reason: '진입 전 근거만' }))).toBe(false)
+    expect(isReviewed(trade({ images: [{ path: 'images/a.png', caption: '' }] }))).toBe(true)
+    expect(isReviewed(trade({ review: '메모 한 줄' }))).toBe(true)
+  })
+
+  it('나눠 쓴 기록만 복기라고 부른다', () => {
+    expect(reviewLabel(trade({ review: '한 줄' }))).toBe('메모')
+    expect(reviewLabel(trade({ reason: '근거', review: '복기' }))).toBe('복기')
   })
 })

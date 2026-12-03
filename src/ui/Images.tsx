@@ -121,12 +121,15 @@ export function ImageAttach({
   onChange,
   onBusy,
   liveCaption = false,
+  large = false,
 }: {
   images: ImageRef[]
   onChange: (fn: (prev: ImageRef[]) => ImageRef[]) => void
   onBusy?: (busy: boolean) => void
   /** 입력할 때마다 바로 반영 (저장 비용이 없는 작성 폼용) */
   liveCaption?: boolean
+  /** 캡처 속 글씨를 바로 읽을 수 있게 화면 폭에 맞춰 크게 */
+  large?: boolean
 }) {
   const [busy, setBusy] = useState(0)
   const [over, setOver] = useState(false)
@@ -134,6 +137,8 @@ export function ImageAttach({
   const input = useRef<HTMLInputElement>(null)
   const change = useRef(onChange)
   change.current = onChange
+  const largeRef = useRef(large)
+  largeRef.current = large
 
   useEffect(() => onBusy?.(busy > 0), [busy, onBusy])
 
@@ -145,6 +150,7 @@ export function ImageAttach({
         const ref = await addImage(file)
         change.current((prev) => [...prev, ref])
       }
+      if (largeRef.current) toast(files.length > 1 ? `이미지 ${files.length}장을 첨부했어요` : '이미지를 첨부했어요')
     } catch (e) {
       toast(errorMessage(e))
     } finally {
@@ -200,8 +206,7 @@ export function ImageAttach({
     }
   }
 
-  return (
-    <div className="attach">
+  const dropzone = (
       <div className={`dropzone no-print ${over ? 'over' : ''}`}>
         <p>
           <kbd>⌘</kbd> <kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>4</kbd> 로 영역을 캡처하고 <kbd>⌘</kbd> <kbd>V</kbd> 로 붙여넣으세요
@@ -231,9 +236,9 @@ export function ImageAttach({
           }}
         />
       </div>
-
-      {images.length > 0 && (
-        <ul className="thumbs">
+  )
+  const list = images.length > 0 && (
+    <ul className="thumbs">
           {images.map((img, i) => (
             <li key={img.path}>
               <button type="button" className="thumb" onClick={() => setOpen(img)} aria-label={`이미지 ${i + 1} 크게 보기`}>
@@ -267,8 +272,14 @@ export function ImageAttach({
               </div>
             </li>
           ))}
-        </ul>
-      )}
+    </ul>
+  )
+
+  return (
+    // 크게 보기에서는 캡처가 먼저, 첨부 영역이 아래
+    <div className={`attach ${large ? 'large' : ''}`}>
+      {large ? list : dropzone}
+      {large ? dropzone : list}
       {open && <Lightbox image={open} onClose={() => setOpen(null)} />}
     </div>
   )
