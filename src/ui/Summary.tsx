@@ -3,11 +3,11 @@ import { MIN_SAMPLE, type Insight, type Summary } from '../lib/stats.ts'
 import { Stat } from './common.tsx'
 import { WinLossBar } from './Charts.tsx'
 
-export function SummaryCard({ s, title }: { s: Summary; title: string }) {
+export function SummaryCard({ s, title, unit }: { s: Summary; title: string; unit: string }) {
   return (
     <section className="card">
       <div className="muted">{title}</div>
-      <div className={`hero ${tone(s.net)}`}>{fmtSigned(s.net)} USDT</div>
+      <div className={`hero ${tone(s.net)}`}>{fmtSigned(s.net)} {unit}</div>
       <WinLossBar wins={s.wins} losses={s.losses} evens={s.evens} />
       <div className="stats">
         <Stat label="승률" value={s.winRate === null ? '–' : fmtPct(s.winRate)} sub={`청산 ${s.count}건${s.evens ? ' · 본전 제외' : ''}`} />
@@ -17,7 +17,7 @@ export function SummaryCard({ s, title }: { s: Summary; title: string }) {
         <Stat label="평균 수익" value={s.avgWin === null ? '–' : fmtSigned(s.avgWin)} tone={tone(s.avgWin)} />
         <Stat label="평균 손실" value={s.avgLoss === null ? '–' : fmtSigned(s.avgLoss)} tone={tone(s.avgLoss)} />
         <Stat label="최대 낙폭" value={fmtMoney(s.maxDrawdown)} sub="누적 고점 대비" />
-        <Stat label="수수료" value={fmtMoney(s.fees)} sub={`펀딩 ${fmtSigned(s.funding)}`} />
+        <Stat label="수수료" value={fmtMoney(s.fees)} sub={unit === 'USD' && !s.funding ? undefined : `펀딩 ${fmtSigned(s.funding)}`} />
       </div>
     </section>
   )

@@ -124,14 +124,14 @@ function Frame({
   )
 }
 
-export function CumulativeChart({ points }: { points: DayPoint[] }) {
+export function CumulativeChart({ points, unit }: { points: DayPoint[]; unit: string }) {
   const last = points[points.length - 1].cumulative
   const cls = last >= 0 ? 'profit' : 'loss'
   return (
     <Frame
       points={points}
       values={points.map((p) => p.cumulative)}
-      label={`누적 손익 추이. 마지막 값 ${fmtSigned(last)} USDT`}
+      label={`누적 손익 추이. 마지막 값 ${fmtSigned(last)} ${unit}`}
       xAt={(i, w) => (points.length === 1 ? w : ((i + 1) / points.length) * w)}
     >
       {({ x, y, active }) => {

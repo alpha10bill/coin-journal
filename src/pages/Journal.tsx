@@ -7,6 +7,7 @@ import { summarize } from '../lib/stats.ts'
 import { AutoText, PageHeader } from '../ui/common.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { ImageAttach } from '../ui/Images.tsx'
+import { useMarket } from '../ui/market.tsx'
 import { navigate, usePrintRedirect } from '../ui/router.ts'
 import { TradeRow } from '../ui/TradeRow.tsx'
 import { errorMessage, toast } from '../ui/toast.ts'
@@ -41,7 +42,8 @@ function MemoSearch() {
 }
 
 export function Calendar({ month }: { month: string }) {
-  const { trades, days } = useStore()
+  const { trades: all, days } = useStore()
+  const { trades, picker, unit } = useMarket(all)
   const current = /^\d{4}-\d{2}$/.test(month) ? month : todayKey().slice(0, 7)
   const [y, m] = current.split('-').map(Number)
   const shift = (n: number) => toDateKey(new Date(y, m - 1 + n, 1)).slice(0, 7)
@@ -62,6 +64,7 @@ export function Calendar({ month }: { month: string }) {
         </a>
       </PageHeader>
       <MemoSearch />
+      {picker}
       <section className="card">
         <div className="row between">
           <button type="button" className="icon-btn" aria-label="이전 달" title="이전 달" onClick={() => navigate(`/calendar/${shift(-1)}`, true)}>
@@ -72,7 +75,7 @@ export function Calendar({ month }: { month: string }) {
               {y}년 {m}월
             </h2>
             <div className="muted">
-              <b className={tone(summary.net)}>{fmtSigned(summary.net)} USDT</b> · 청산 {summary.count}건
+              <b className={tone(summary.net)}>{fmtSigned(summary.net)} {unit}</b> · 청산 {summary.count}건
             </div>
           </div>
           <button type="button" className="icon-btn" aria-label="다음 달" title="다음 달" onClick={() => navigate(`/calendar/${shift(1)}`, true)}>
@@ -123,7 +126,8 @@ export function Calendar({ month }: { month: string }) {
 }
 
 export function Day({ date }: { date: string }) {
-  const { trades, days } = useStore()
+  const { trades: all, days } = useStore()
+  const { trades, picker, unit } = useMarket(all)
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayKey()
   const list = trades.filter((t) => tradeDate(t) === valid)
   const summary = summarize(list)
@@ -151,9 +155,11 @@ export function Day({ date }: { date: string }) {
         </a>
       </PageHeader>
 
+      {picker}
+
       <section className="card">
         <div className="muted">당일 순손익</div>
-        <div className={`hero ${tone(summary.net)}`}>{fmtSigned(summary.net)} USDT</div>
+        <div className={`hero ${tone(summary.net)}`}>{fmtSigned(summary.net)} {unit}</div>
         <div className="muted">
           청산 {summary.count}건 · 승 {summary.wins} · 패 {summary.losses}
         </div>

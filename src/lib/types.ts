@@ -17,9 +17,13 @@ export interface Trade {
   exitAt: string | null
   entryPrice: number | null
   exitPrice: number | null
+  /** 나스닥 선물에만 둔다. 없으면 코인 선물 (기존 기록이 바뀌지 않게) */
+  market?: 'nasdaq'
+  /** 나스닥 선물: 계약당 1포인트의 금액(USD) */
+  pointValue?: number
   leverage: number
   sizeMode: SizeMode
-  /** margin: 증거금(USDT), qty: 코인 수량 */
+  /** margin: 증거금(USDT), qty: 코인 수량 (나스닥은 qty = 계약 수) */
   size: number | null
   /** 낸 수수료 합계 (USDT, 양수) */
   fee: number
@@ -59,6 +63,8 @@ export interface Settings {
   emotions: string[]
   mistakes: string[]
   pnlColors: PnlColors
+  /** MNQ 계약당 왕복 수수료 (USD) */
+  mnqFee?: number
   updatedAt: string
   deleted?: boolean
 }

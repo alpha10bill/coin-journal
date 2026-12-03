@@ -1,14 +1,14 @@
 import { useEffect } from 'react'
 import { patchTradeText, setTradeDeleted, updateTrade, useStore } from '../data/store.ts'
-import { holdingMinutes, margin, netPnl, positionValue, quantity, roe, tradeDate } from '../lib/calc.ts'
+import { holdingMinutes, isNasdaq, margin, MNQ_POINT_VALUE, netPnl, points, positionValue, quantity, tradeDate, unitOf } from '../lib/calc.ts'
 import { formatDateTime, formatDuration } from '../lib/date.ts'
-import { fmtMoney, fmtPct, fmtPrice, fmtSigned, tone } from '../lib/format.ts'
+import { fmtMoney, fmtPoints, fmtPrice, fmtSigned, tone } from '../lib/format.ts'
 import type { Trade } from '../lib/types.ts'
 import { AutoText, Empty, Stat } from '../ui/common.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { ImageAttach } from '../ui/Images.tsx'
 import { navigate, usePrintRedirect } from '../ui/router.ts'
-import { SideBadge } from '../ui/TradeRow.tsx'
+import { returnLabel, SideBadge } from '../ui/TradeRow.tsx'
 import { errorMessage, toast } from '../ui/toast.ts'
 import { neighbors } from './Trades.tsx'
 
@@ -18,12 +18,25 @@ export function tradeFacts(t: Trade): [string, string][] {
   const m = margin(t)
   const value = positionValue(t)
   const usdt = (n: number | null) => (n === null ? '–' : `${fmtMoney(n)} USDT`)
-  return [
+  const common: [string, string][] = [
     ['진입', formatDateTime(t.entryAt)],
     ['청산', t.exitAt ? formatDateTime(t.exitAt) : '보유 중'],
     ['보유 시간', hold === null ? '–' : formatDuration(hold)],
     ['진입가', fmtPrice(t.entryPrice)],
     ['청산가', fmtPrice(t.exitPrice)],
+  ]
+  if (isNasdaq(t)) {
+    return [
+      ...common,
+      ['계약 수', t.size === null ? '–' : `${t.size}계약`],
+      ['포인트', fmtPoints(points(t))],
+      ['1포인트 가치', `$${t.pointValue ?? MNQ_POINT_VALUE} × 계약`],
+      ['포지션 크기', value === null ? '–' : `${fmtMoney(value)} USD`],
+      ['수수료', `${fmtMoney(t.fee)} USD`],
+    ]
+  }
+  return [
+    ...common,
     ['수량', fmtPrice(q)],
     ['증거금', usdt(m)],
     ['포지션 크기', usdt(value)],
@@ -122,8 +135,13 @@ export function TradeDetail({ id }: { id: string }) {
               <h1>{trade.symbol}</h1>
               <SideBadge trade={trade} />
             </div>
-            <div className={`hero ${tone(pnl)}`}>{pnl === null ? '보유 중' : `${fmtSigned(pnl)} USDT`}</div>
-            {pnl !== null && <div className="muted">증거금 대비 {fmtPct(roe(trade), true)}{trade.pnlManual !== null && ' · 실현손익 직접 입력'}</div>}
+            <div className={`hero ${tone(pnl)}`}>{pnl === null ? '보유 중' : `${fmtSigned(pnl)} ${unitOf([trade])}`}</div>
+            {pnl !== null && (
+              <div className="muted">
+                {isNasdaq(trade) ? '계약당' : '증거금 대비'} {returnLabel(trade)}
+                {trade.pnlManual !== null && ' · 실현손익 직접 입력'}
+              </div>
+            )}
           </div>
           <div className="row gap-s wrap no-print">
             <a className="btn primary" href={`#/edit/${trade.id}`}>

@@ -1,10 +1,12 @@
+import { MNQ_POINT_VALUE } from './calc.ts'
 import { toLocalInput } from './date.ts'
-import { newId } from './records.ts'
+import { newTradeId } from './records.ts'
 import type { ImageRef, Side, SizeMode, Trade } from './types.ts'
 
 export interface FormValues {
   id: string
   status: 'closed' | 'open'
+  market: 'crypto' | 'nasdaq'
   symbol: string
   side: Side
   entryAt: string
@@ -36,14 +38,32 @@ export function parseNum(s: string): number | null {
   return /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(t) ? Number(t) : NaN
 }
 
+/** 시장을 바꾸면 단위가 달라지는 칸은 그 시장의 직전 값으로 바꾸거나 비운다 */
+export function switchMarket(v: FormValues, market: FormValues['market'], last?: Trade): FormValues {
+  const nasdaq = market === 'nasdaq'
+  return {
+    ...v,
+    id: newTradeId(market),
+    market,
+    symbol: last?.symbol ?? (nasdaq ? 'MNQ' : ''),
+    leverage: String(nasdaq ? 10 : (last?.leverage ?? 10)),
+    sizeMode: nasdaq ? 'margin' : (last?.sizeMode ?? 'margin'),
+    size: '',
+    fee: '',
+    funding: '',
+  }
+}
+
 /** String(4.2e-7)처럼 지수 표기가 되면 다시 읽지 못한다 */
 const text = (n: number | null) =>
   n === null ? '' : n.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 15 })
 
 export function emptyForm(last?: Trade, now = new Date()): FormValues {
+  const nasdaq = last?.market === 'nasdaq'
   return {
-    id: newId(),
+    id: newTradeId(nasdaq ? 'nasdaq' : 'crypto'),
     status: 'closed',
+    market: nasdaq ? 'nasdaq' : 'crypto',
     symbol: last?.symbol ?? '',
     side: 'long',
     // 진입 시각을 '지금'으로 채우면 보유 시간·시간대 분석이 조용히 틀어진다
@@ -51,8 +71,8 @@ export function emptyForm(last?: Trade, now = new Date()): FormValues {
     exitAt: toLocalInput(now),
     entryPrice: '',
     exitPrice: '',
-    leverage: String(last?.leverage ?? 10),
-    sizeMode: last?.sizeMode ?? 'margin',
+    leverage: String(nasdaq ? 10 : (last?.leverage ?? 10)),
+    sizeMode: nasdaq ? 'margin' : (last?.sizeMode ?? 'margin'),
     size: '',
     fee: '',
     funding: '',
@@ -72,6 +92,7 @@ export function formFromTrade(t: Trade): FormValues {
   return {
     id: t.id,
     status: t.exitAt ? 'closed' : 'open',
+    market: t.market ?? 'crypto',
     symbol: t.symbol,
     side: t.side,
     entryAt: t.entryAt,
@@ -81,7 +102,8 @@ export function formFromTrade(t: Trade): FormValues {
     leverage: text(t.leverage),
     sizeMode: t.sizeMode,
     size: text(t.size),
-    fee: t.fee ? text(t.fee) : '',
+    // 나스닥은 빈 칸이 '자동 계산'이라, 청산한 매매의 0원은 0으로 보여줘야 한다
+    fee: t.fee || (t.market === 'nasdaq' && t.exitAt) ? text(t.fee) : '',
     funding: t.funding ? text(t.funding) : '',
     pnlManual: text(t.pnlManual),
     setups: t.setups,
@@ -95,14 +117,14 @@ export function formFromTrade(t: Trade): FormValues {
   }
 }
 
-export function tradeFromForm(v: FormValues, existing?: Trade): Trade {
+export function tradeFromForm(v: FormValues, existing?: Trade, mnqFee = 0): Trade {
   const closed = v.status === 'closed'
   const n = (s: string) => {
     const x = parseNum(s)
     return x === null || Number.isNaN(x) ? null : x
   }
   const now = new Date().toISOString()
-  return {
+  const trade: Trade = {
     kind: 'trade',
     id: v.id,
     symbol: v.symbol.trim().toUpperCase(),
@@ -128,16 +150,28 @@ export function tradeFromForm(v: FormValues, existing?: Trade): Trade {
     createdAt: existing?.createdAt ?? now,
     updatedAt: existing?.updatedAt ?? now,
   }
+  if (v.market !== 'nasdaq') return trade
+  const typed = n(v.fee)
+  return {
+    ...trade,
+    market: 'nasdaq',
+    pointValue: existing?.pointValue ?? MNQ_POINT_VALUE,
+    leverage: 1,
+    sizeMode: 'qty',
+    funding: 0,
+    fee: !closed ? 0 : typed !== null ? Math.abs(typed) : Math.round((trade.size ?? 0) * mnqFee * 100) / 100,
+  }
 }
 
 export function validate(v: FormValues): FormErrors {
   const e: FormErrors = {}
-  if (!v.symbol.trim()) e.symbol = '종목을 입력해 주세요 (예: BTCUSDT)'
+  const nasdaq = v.market === 'nasdaq'
+  if (!v.symbol.trim()) e.symbol = `종목을 입력해 주세요 (예: ${nasdaq ? 'MNQ' : 'BTCUSDT'})`
   if (!v.entryAt) e.entryAt = '진입 시각을 골라 주세요'
 
   // 보유 중일 때는 화면에 없는 청산 칸을 검사하지 않는다
   const closedOnly = v.status === 'closed' ? (['exitPrice', 'fee', 'funding', 'pnlManual'] as const) : []
-  for (const k of ['entryPrice', 'size', 'leverage', ...closedOnly] as const) {
+  for (const k of ['entryPrice', 'size', ...(nasdaq ? [] : (['leverage'] as const)), ...closedOnly] as const) {
     if (Number.isNaN(parseNum(v[k]))) e[k] = '숫자만 입력해 주세요'
   }
   for (const k of ['entryPrice', 'size', ...(v.status === 'closed' ? (['exitPrice'] as const) : [])] as const) {
@@ -145,7 +179,9 @@ export function validate(v: FormValues): FormErrors {
     if (!e[k] && x !== null && x <= 0) e[k] = '0보다 큰 값을 입력해 주세요'
   }
   const lev = parseNum(v.leverage)
-  if (!e.leverage && (lev === null || lev < 1 || lev > 1000)) e.leverage = '1에서 1000 사이로 입력해 주세요'
+  if (!nasdaq && !e.leverage && (lev === null || lev < 1 || lev > 1000)) e.leverage = '1에서 1000 사이로 입력해 주세요'
+  const contracts = parseNum(v.size)
+  if (nasdaq && !e.size && contracts !== null && !Number.isInteger(contracts)) e.size = '계약 수는 정수로 입력해 주세요'
 
   if (v.status === 'closed') {
     if (!v.exitAt) e.exitAt = '청산 시각을 골라 주세요'
@@ -179,8 +215,8 @@ export function rebaseOrigin(draft: FormValues, base: Trade, latest: Trade): Tra
     if (JSON.stringify(draft[key]) === JSON.stringify(before[key])) continue
     const fields: (keyof Trade)[] = ['status', 'exitAt', 'exitPrice', 'pnlManual'].includes(key)
       ? ['exitAt', 'exitPrice', 'pnlManual']
-      : key === 'size' || key === 'sizeMode'
-        ? ['sizeMode', 'size']
+      : key === 'size' || key === 'sizeMode' || key === 'market'
+        ? ['market', 'pointValue', 'sizeMode', 'size']
         : [key as keyof Trade]
     for (const f of fields) out[f] = base[f]
   }

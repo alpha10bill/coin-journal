@@ -4,13 +4,15 @@ import { fmtSigned } from '../lib/format.ts'
 import { dailySeries, insights, summarize } from '../lib/stats.ts'
 import { CumulativeChart, DailyBars } from '../ui/Charts.tsx'
 import { Empty, PageHeader } from '../ui/common.tsx'
+import { useMarket } from '../ui/market.tsx'
 import { usePeriod } from '../ui/Period.tsx'
 import { Insights, SummaryCard } from '../ui/Summary.tsx'
 import { TradeRow } from '../ui/TradeRow.tsx'
 import { showPendingReviews } from './Trades.tsx'
 
 export function Dashboard() {
-  const { trades, config, conflicts } = useStore()
+  const { trades: all, config, conflicts } = useStore()
+  const { trades, picker, unit } = useMarket(all)
   const period = usePeriod(trades)
   const summary = summarize(period.trades)
   const days = dailySeries(period.trades)
@@ -43,7 +45,9 @@ export function Dashboard() {
         </div>
       )}
 
-      {trades.length === 0 ? (
+      {picker}
+
+      {all.length === 0 ? (
         <Empty title="첫 매매를 기록해 보세요" detail="손익 그래프와 패턴 분석이 기록을 바탕으로 만들어져요.">
           <a className="btn primary" href="#/new">
             첫 매매 기록하기
@@ -56,10 +60,10 @@ export function Dashboard() {
             <Empty title="이 기간에는 청산한 매매가 없어요" detail="기간을 넓혀서 확인해 보세요." />
           ) : (
             <>
-              <SummaryCard s={summary} title="기간 순손익" />
+              <SummaryCard s={summary} unit={unit} title="기간 순손익" />
               <section className="card">
                 <h2>누적 손익</h2>
-                <CumulativeChart points={days} />
+                <CumulativeChart points={days} unit={unit} />
               </section>
               <section className="card">
                 <h2>거래일별 손익</h2>
@@ -97,7 +101,7 @@ export function Dashboard() {
                     전체 분석 보기
                   </a>
                 </div>
-                <Insights list={insights(period.trades, fmtSigned).slice(0, 3)} count={summary.count} />
+                <Insights list={insights(period.trades, fmtSigned, unit).slice(0, 3)} count={summary.count} />
               </section>
             </>
           )}

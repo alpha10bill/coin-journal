@@ -11,8 +11,9 @@ import {
   updateSettings,
   useStore,
 } from '../data/store.ts'
-import { tradeDate } from '../lib/calc.ts'
+import { DEFAULT_MNQ_FEE, tradeDate } from '../lib/calc.ts'
 import { todayKey } from '../lib/date.ts'
+import { parseNum } from '../lib/form.ts'
 import type { JournalRecord } from '../lib/types.ts'
 import { PageHeader, Segmented } from '../ui/common.tsx'
 import { Icon } from '../ui/Icon.tsx'
@@ -171,6 +172,31 @@ function TagEditor({ field, label }: { field: 'setups' | 'emotions' | 'mistakes'
   )
 }
 
+function MnqFee() {
+  const { settings } = useStore()
+  const [text, setText] = useState(String(settings.mnqFee ?? DEFAULT_MNQ_FEE))
+  const [error, setError] = useState('')
+  const save = (e?: FormEvent) => {
+    e?.preventDefault()
+    const value = parseNum(text)
+    if (Number.isNaN(value) || (value !== null && value < 0)) return setError('0 이상의 숫자를 입력해 주세요')
+    setError('')
+    if ((value ?? 0) === (settings.mnqFee ?? DEFAULT_MNQ_FEE)) return
+    void updateSettings((s) => ({ ...s, mnqFee: value ?? 0 })).then(() => toast('수수료를 저장했어요'))
+  }
+  return (
+    <form className="field" onSubmit={save} noValidate>
+      <label htmlFor="mnq-fee">계약당 왕복 수수료 (USD)</label>
+      <input id="mnq-fee" inputMode="decimal" autoComplete="off" placeholder="0" value={text} onChange={(e) => setText(e.target.value)} onBlur={() => save()} />
+      {error ? (
+        <span className="error">{error}</span>
+      ) : (
+        <span className="hint">진입과 청산을 합친 1계약 비용이에요. 증권사 값을 넣으세요. 이미 저장한 매매는 바뀌지 않아요.</span>
+      )}
+    </form>
+  )
+}
+
 function describeRecord(r: JournalRecord): { title: string; body: string } {
   if (r.kind === 'trade') {
     return {
@@ -224,6 +250,11 @@ export function Settings() {
         <TagEditor field="emotions" label="심리 상태" />
         <TagEditor field="mistakes" label="실수" />
         <p className="hint">목록에서 빼도 이미 기록한 매매의 태그는 그대로 남아요.</p>
+      </section>
+
+      <section className="card">
+        <h2>나스닥 (MNQ)</h2>
+        <MnqFee key={settings.mnqFee ?? 'none'} />
       </section>
 
       <section className="card">

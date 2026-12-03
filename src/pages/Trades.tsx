@@ -5,6 +5,7 @@ import { fmtSigned, tone } from '../lib/format.ts'
 import { useStore } from '../data/store.ts'
 import type { Trade } from '../lib/types.ts'
 import { Empty, PageHeader } from '../ui/common.tsx'
+import { useMarket } from '../ui/market.tsx'
 import { TradeRow } from '../ui/TradeRow.tsx'
 
 const initial = { q: '', side: 'all', result: 'all', tag: 'all', review: 'all' }
@@ -45,7 +46,8 @@ function matches(t: Trade, f: typeof initial): boolean {
 }
 
 export function Trades() {
-  const { trades } = useStore()
+  const { trades: all } = useStore()
+  const { trades, picker, unit } = useMarket(all)
   const [f, setF] = useState(remembered)
   const [limit, setLimitState] = useState(rememberedLimit)
   const setLimit = (n: number) => setLimitState((rememberedLimit = n))
@@ -77,7 +79,9 @@ export function Trades() {
         </a>
       </PageHeader>
 
-      {trades.length === 0 ? (
+      {picker}
+
+      {all.length === 0 ? (
         <Empty title="아직 기록한 매매가 없어요" detail="첫 매매를 기록하면 여기에 날짜별로 쌓여요.">
           <a className="btn primary" href="#/new">
             첫 매매 기록하기
@@ -110,7 +114,9 @@ export function Trades() {
             </select>
           </div>
 
-          {filtered.length === 0 ? (
+          {trades.length === 0 ? (
+            <Empty title="이 시장에는 기록한 매매가 없어요" detail="위에서 다른 시장을 골라 보세요." />
+          ) : filtered.length === 0 ? (
             <Empty title="조건에 맞는 매매가 없어요">
               <button type="button" className="btn" onClick={() => update(initial)}>
                 필터 지우기
@@ -122,7 +128,7 @@ export function Trades() {
                 <p className="muted">
                   {filtered.length}건 · 합계{' '}
                   <b className={tone(filtered.reduce((s, t) => s + (netPnl(t) ?? 0), 0))}>
-                    {fmtSigned(filtered.reduce((s, t) => s + (netPnl(t) ?? 0), 0))} USDT
+                    {fmtSigned(filtered.reduce((s, t) => s + (netPnl(t) ?? 0), 0))} {unit}
                   </b>
                 </p>
               )}

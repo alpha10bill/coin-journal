@@ -4,7 +4,7 @@ import type { ImageRef, JournalRecord } from './types.ts'
 /** 따로 합치면 앞뒤가 안 맞을 수 있어 한 묶음으로 다루는 필드 */
 const GROUPS: Partial<Record<JournalRecord['kind'], string[][]>> = {
   trade: [
-    ['sizeMode', 'size'],
+    ['market', 'pointValue', 'sizeMode', 'size'],
     ['exitAt', 'exitPrice', 'pnlManual'],
   ],
 }

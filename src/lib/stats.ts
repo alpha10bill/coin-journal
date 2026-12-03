@@ -1,4 +1,4 @@
-import { holdingMinutes, isClosed, netPnl, roe, tradeDate } from './calc.ts'
+import { holdingMinutes, isClosed, isNasdaq, netPnl, roe, tradeDate } from './calc.ts'
 import { parseLocal, WEEKDAYS } from './date.ts'
 import type { Trade } from './types.ts'
 
@@ -169,6 +169,7 @@ export const dimensions: { id: string; label: string; keys: (t: Trade) => string
     keys: (t) => [t.followedRules === null ? '미체크' : t.followedRules ? '지킴' : '어김'],
     order: ['지킴', '어김', '미체크'],
   },
+  { id: 'market', label: '시장', keys: (t) => [isNasdaq(t) ? '나스닥' : '코인'], order: ['코인', '나스닥'] },
   { id: 'symbol', label: '종목', keys: (t) => [t.symbol || '미입력'] },
   { id: 'side', label: '방향', keys: (t) => [t.side === 'long' ? '롱' : '숏'], order: ['롱', '숏'] },
   {
@@ -191,7 +192,7 @@ export const dimensions: { id: string; label: string; keys: (t: Trade) => string
   {
     id: 'leverage',
     label: '레버리지',
-    keys: (t) => [LEV[t.leverage <= 5 ? 0 : t.leverage <= 10 ? 1 : t.leverage <= 25 ? 2 : t.leverage <= 50 ? 3 : 4]],
+    keys: (t) => isNasdaq(t) ? [] : [LEV[t.leverage <= 5 ? 0 : t.leverage <= 10 ? 1 : t.leverage <= 25 ? 2 : t.leverage <= 50 ? 3 : 4]],
     order: LEV,
   },
 ]
@@ -244,7 +245,7 @@ export interface Insight {
 /** 패턴이라고 말하기 위한 최소 건수 */
 export const MIN_SAMPLE = 5
 
-export function insights(trades: Trade[], fmt: (n: number) => string): Insight[] {
+export function insights(trades: Trade[], fmt: (n: number) => string, unit = 'USDT'): Insight[] {
   const out: Insight[] = []
   const closed = closedSorted(trades)
   if (closed.length < MIN_SAMPLE) return out
@@ -261,7 +262,7 @@ export function insights(trades: Trade[], fmt: (n: number) => string): Insight[]
     out.push({
       tone: toneName,
       title,
-      detail: `승률 ${s.winRate === null ? '–' : s.winRate.toFixed(0) + '%'} · 합계 ${fmt(s.net)} USDT`,
+      detail: `승률 ${s.winRate === null ? '–' : s.winRate.toFixed(0) + '%'} · 합계 ${fmt(s.net)} ${unit}`,
       sample: s.count,
     })
 

@@ -1,13 +1,18 @@
-import { netPnl, roe } from '../lib/calc.ts'
-import { fmtPct, fmtSigned, tone } from '../lib/format.ts'
+import { isNasdaq, netPnl, points, roe } from '../lib/calc.ts'
+import { fmtPct, fmtPoints, fmtSigned, tone } from '../lib/format.ts'
 import type { Trade } from '../lib/types.ts'
 
+export function sideLabel(t: Trade) {
+  const side = t.side === 'long' ? '롱' : '숏'
+  if (!isNasdaq(t)) return `${side} ${t.leverage}x`
+  return t.size === null ? side : `${side} ${t.size}계약`
+}
+
+/** 코인은 증거금 대비 수익률, 나스닥은 포인트 */
+export const returnLabel = (t: Trade) => (isNasdaq(t) ? fmtPoints(points(t)) : fmtPct(roe(t), true))
+
 export function SideBadge({ trade }: { trade: Trade }) {
-  return (
-    <span className={`badge ${trade.side}`}>
-      {trade.side === 'long' ? '롱' : '숏'} {trade.leverage}x
-    </span>
-  )
+  return <span className={`badge ${trade.side}`}>{sideLabel(trade)}</span>
 }
 
 export function TradeRow({ trade, showDate = false }: { trade: Trade; showDate?: boolean }) {
@@ -35,7 +40,7 @@ export function TradeRow({ trade, showDate = false }: { trade: Trade; showDate?:
         ) : (
           <>
             <strong className={tone(pnl)}>{fmtSigned(pnl)}</strong>
-            <span className="hint">{fmtPct(roe(trade), true)}</span>
+            <span className="hint">{returnLabel(trade)}</span>
           </>
         )}
       </div>

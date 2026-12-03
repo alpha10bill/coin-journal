@@ -1,15 +1,26 @@
 import { parseLocal } from './date.ts'
 import type { Trade } from './types.ts'
 
+export const MNQ_POINT_VALUE = 2
+/** MNQ 1계약 왕복 수수료(USD) 기본값: 진입 0.585 + 청산 0.585. 설정에서 바꿀 수 있다 */
+export const DEFAULT_MNQ_FEE = 1.17
+
+export const isNasdaq = (t: Trade) => t.market === 'nasdaq'
+/** 섞여 있으면 1 USDT = 1 USD로 보고 USD로 표시한다 */
+export const unitOf = (trades: Trade[]) => (trades.some(isNasdaq) ? 'USD' : 'USDT')
+
+/** 가격 1이 움직일 때의 손익 배수. 나스닥은 계약 수 × 포인트 가치 */
 export function quantity(t: Trade): number | null {
   if (t.size === null || t.size <= 0) return null
+  if (isNasdaq(t)) return t.size * (t.pointValue ?? MNQ_POINT_VALUE)
   if (t.sizeMode === 'qty') return t.size
   if (!t.entryPrice || t.entryPrice <= 0) return null
   return (t.size * Math.max(t.leverage, 1)) / t.entryPrice
 }
 
 export function margin(t: Trade): number | null {
-  if (t.size === null || t.size <= 0) return null
+  // 나스닥은 증거금을 기록하지 않으므로 수익률 대신 포인트로 본다
+  if (isNasdaq(t) || t.size === null || t.size <= 0) return null
   if (t.sizeMode === 'margin') return t.size
   if (!t.entryPrice) return null
   return (t.size * t.entryPrice) / Math.max(t.leverage, 1)
@@ -42,6 +53,13 @@ export function roe(t: Trade): number | null {
   const p = netPnl(t)
   const m = margin(t)
   return p !== null && m ? (p / m) * 100 : null
+}
+
+/** 계약당 얻은 포인트 (수수료 제외) */
+export function points(t: Trade): number | null {
+  if (!t.exitAt || t.entryPrice === null || t.exitPrice === null) return null
+  const diff = (t.exitPrice - t.entryPrice) * (t.side === 'long' ? 1 : -1)
+  return Math.round(diff * 1e8) / 1e8
 }
 
 export const isClosed = (t: Trade) => netPnl(t) !== null

@@ -17,6 +17,7 @@ export function fmtPct(n: number | null, signed = false): string {
   if (v < 0) return `−${body}`
   return signed && v > 0 ? `+${body}` : body
 }
+export const fmtPoints = (n: number | null) => (n === null ? '–' : `${fmtSigned(n)}pt`)
 export const fmtPrice = (n: number | null) => (n === null ? '–' : price.format(n))
 export const fmtRatio = (n: number | null) => (n === null ? '–' : n === Infinity ? '∞' : n.toFixed(2))
 export function fmtCompact(n: number): string {

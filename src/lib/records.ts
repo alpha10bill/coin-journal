@@ -5,14 +5,24 @@ const ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 export const IMAGE_PATH_RE = /^images\/[A-Za-z0-9_-]{1,64}\.(png|jpg|jpeg|webp|gif)$/
 
+const NASDAQ_ID = 'nq-'
+
+/**
+ * 나스닥 매매는 'nq-' id를 갖고 nasdaq/ 폴더에 저장한다. 아직 새로고침하지 않은 이전 버전 앱이
+ * 모르는 항목을 버리고 코인 매매로 되돌려 저장하는 일을 막기 위한 구분이다.
+ */
+export const tradePath = (id: string) => `${id.startsWith(NASDAQ_ID) ? 'nasdaq' : 'trades'}/${id}.json`
+
+export const newTradeId = (market: 'crypto' | 'nasdaq') => (market === 'nasdaq' ? NASDAQ_ID : '') + newId()
+
 export function pathFor(r: JournalRecord): string {
-  if (r.kind === 'trade') return `trades/${r.id}.json`
+  if (r.kind === 'trade') return tradePath(r.id)
   if (r.kind === 'day') return `days/${r.id}.json`
   return SETTINGS_PATH
 }
 
 export function isRecordPath(path: string): boolean {
-  return path === SETTINGS_PATH || /^trades\/[A-Za-z0-9_-]{1,64}\.json$/.test(path) || /^days\/\d{4}-\d{2}-\d{2}\.json$/.test(path)
+  return path === SETTINGS_PATH || /^(trades\/(?!nq-)|nasdaq\/(?=nq-))[A-Za-z0-9_-]{1,64}\.json$/.test(path) || /^days\/\d{4}-\d{2}-\d{2}\.json$/.test(path)
 }
 
 const str = (v: unknown, d = '') => (typeof v === 'string' ? v : d)
@@ -43,6 +53,7 @@ export function normalizeRecord(raw: unknown): JournalRecord | null {
       exitAt: str(r.exitAt) || null,
       entryPrice: num(r.entryPrice),
       exitPrice: num(r.exitPrice),
+      ...(r.market === 'nasdaq' || str(r.id).startsWith(NASDAQ_ID) ? { market: 'nasdaq' as const, pointValue: num(r.pointValue) ?? 2 } : {}),
       leverage: num(r.leverage) ?? 1,
       sizeMode: r.sizeMode === 'qty' ? 'qty' : 'margin',
       size: num(r.size),
@@ -76,6 +87,7 @@ export function normalizeRecord(raw: unknown): JournalRecord | null {
       emotions: strList(r.emotions, DEFAULT_SETTINGS.emotions),
       mistakes: strList(r.mistakes, DEFAULT_SETTINGS.mistakes),
       pnlColors: r.pnlColors === 'kr' ? 'kr' : 'global',
+      ...(num(r.mnqFee) !== null ? { mnqFee: num(r.mnqFee)! } : {}),
       updatedAt,
     }
     return s

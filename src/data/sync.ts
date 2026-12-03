@@ -137,7 +137,7 @@ async function push(
   result: SyncResult,
 ): Promise<'done' | 'more' | 'rejected'> {
   const all = await db.getAll('records')
-  const dirty = all.filter((e) => e.dirty && !skip.has(e.path))
+  const dirty = all.filter((e) => e.dirty && !skip.has(e.path) && isRecordPath(e.path))
   const remotePaths = new Set(files.map((f) => f.path))
   const wanted = new Set(all.flatMap((e) => (e.data.kind !== 'settings' && !e.data.deleted ? e.data.images.map((i) => i.path) : [])))
 

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { tradeDate } from '../lib/calc.ts'
 import { merge3, sameRecord } from '../lib/merge.ts'
-import { pathFor, serialize, SETTINGS_PATH } from '../lib/records.ts'
+import { pathFor, serialize, SETTINGS_PATH, tradePath } from '../lib/records.ts'
 import { DEFAULT_SETTINGS, type DayNote, type JournalRecord, type Settings, type Trade } from '../lib/types.ts'
 import { fromBase64, mimeFor, toBase64 } from './bytes.ts'
 import { toast } from '../ui/toast.ts'
@@ -72,7 +72,9 @@ let db: DB
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('coin-journal') : null
 
 async function reload() {
-  const [entries, conflicts] = await Promise.all([db.getAll('records'), db.getAll('conflicts')])
+  const [stored, conflicts] = await Promise.all([db.getAll('records'), db.getAll('conflicts')])
+  // 같은 브라우저에 남아 있던 이전 버전 탭이 다른 경로에 만든 사본은 보이지 않게 한다
+  const entries = stored.filter((e) => e.path === pathFor(e.data))
   const trades: Trade[] = []
   const trash: Trade[] = []
   const days: Record<string, DayNote> = {}
@@ -239,7 +241,7 @@ export function saveTrade(trade: Trade, base: Trade | null) {
 type TextField = 'review' | 'lesson'
 
 export function patchTradeText(id: string, field: TextField, value: string, base: string) {
-  return mutate<Trade>(`trades/${id}.json`, (prev) => {
+  return mutate<Trade>(tradePath(id), (prev) => {
     if (!prev || prev[field] === value) return null
     return {
       next: { ...prev, [field]: value },
@@ -249,7 +251,7 @@ export function patchTradeText(id: string, field: TextField, value: string, base
 }
 
 export function updateTrade(id: string, fn: (t: Trade) => Trade) {
-  return mutate<Trade>(`trades/${id}.json`, (prev) => (prev ? { next: fn(prev) } : null))
+  return mutate<Trade>(tradePath(id), (prev) => (prev ? { next: fn(prev) } : null))
 }
 
 export const setTradeDeleted = (id: string, deleted: boolean) => updateTrade(id, (t) => ({ ...t, deleted }))
