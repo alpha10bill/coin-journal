@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.DS_Store
+._*
+*.log
+# 백업 파일에는 매매 데이터가 들어 있으니 올리지 않는다
+*backup*.json
+매매일지-백업*.json

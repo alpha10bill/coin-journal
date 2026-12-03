@@ -1,0 +1,344 @@
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react'
+import { saveTrade, updateSettings, useStore } from '../data/store.ts'
+import { clearDraft, loadDraft, saveDraft } from '../data/unsaved.ts'
+import { netPnl, positionValue, quantity, roe } from '../lib/calc.ts'
+import { toLocalInput } from '../lib/date.ts'
+import { emptyForm, formFromTrade, rebaseForm, rebaseOrigin, tradeFromForm, validate, type FormErrors, type FormValues } from '../lib/form.ts'
+import { fmtMoney, fmtPct, fmtPrice, fmtSigned, tone } from '../lib/format.ts'
+import type { Trade } from '../lib/types.ts'
+import { Empty, PageHeader, Segmented, TagPicker } from '../ui/common.tsx'
+import { ImageAttach } from '../ui/Images.tsx'
+import { leave, navigate } from '../ui/router.ts'
+import { errorMessage, toast } from '../ui/toast.ts'
+
+function Field({
+  label,
+  error,
+  hint,
+  children,
+  ...props
+}: { label: string; error?: string; hint?: ReactNode; children?: ReactNode } & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId()
+  return (
+    <div className={`field ${error ? 'invalid' : ''}`}>
+      <label htmlFor={id}>{label}</label>
+      {children ?? <input id={id} aria-invalid={!!error} aria-describedby={error ? `${id}-e` : undefined} {...props} />}
+      {error ? (
+        <span className="error" id={`${id}-e`}>
+          {error}
+        </span>
+      ) : (
+        hint && <span className="hint">{hint}</span>
+      )}
+    </div>
+  )
+}
+
+interface Draft {
+  values: FormValues
+  /** 수정을 시작할 때의 원본. 새 매매면 null */
+  base: Trade | null
+}
+
+export function TradeForm({ id }: { id: string }) {
+  const { trades } = useStore()
+  const existing = id ? trades.find((t) => t.id === id) : undefined
+  const draftKey = id || 'new'
+  const [initial, setInitial] = useState<(Draft & { restored: boolean }) | null>(null)
+  const [version, setVersion] = useState(0)
+
+  const fresh = useCallback((): Draft => {
+    if (existing) return { values: formFromTrade(existing), base: existing }
+    const last = [...trades].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+    return { values: emptyForm(last), base: null }
+  }, [existing, trades])
+
+  useEffect(() => {
+    if (id && !existing) return
+    const d = loadDraft<Draft>(draftKey)
+    if (!d?.values) setInitial({ ...fresh(), restored: false })
+    else if (existing && d.base) {
+      setInitial({
+        values: rebaseForm(d.values, formFromTrade(d.base), formFromTrade(existing)),
+        base: rebaseOrigin(d.values, d.base, existing),
+        restored: true,
+      })
+    } else setInitial({ ...d, restored: true })
+    // 처음 한 번만 채운다. 이후의 동기화가 입력 중인 값을 덮으면 안 된다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey, !!existing])
+
+  if (id && !existing) {
+    return (
+      <Empty title="매매를 찾을 수 없어요" detail="삭제했거나 아직 동기화되지 않은 기록일 수 있어요.">
+        <a className="btn" href="#/trades">
+          매매 목록 보기
+        </a>
+      </Empty>
+    )
+  }
+  if (!initial) return null
+  return (
+    <Editor
+      key={version}
+      {...initial}
+      draftKey={draftKey}
+      existing={existing}
+      onDiscard={() => {
+        clearDraft(draftKey)
+        setInitial({ ...fresh(), restored: false })
+        setVersion((v) => v + 1)
+      }}
+    />
+  )
+}
+
+function Editor({
+  values,
+  base,
+  restored,
+  draftKey,
+  existing,
+  onDiscard,
+}: Draft & { restored: boolean; draftKey: string; existing?: Trade; onDiscard: () => void }) {
+  const { settings, trades } = useStore()
+  const [v, setV] = useState(values)
+  const [touched, setTouched] = useState(false)
+  const [errors, setErrors] = useState<FormErrors>({})
+  const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+
+  /* 임시 저장: 화면을 벗어나거나 새로고침해도 작성 중인 내용이 남는다 */
+  useEffect(() => {
+    if (touched) saveDraft(draftKey, { values: v, base } satisfies Draft)
+  }, [v, touched, base, draftKey])
+
+  const update = useCallback((fn: (prev: FormValues) => FormValues) => {
+    setTouched(true)
+    setV(fn)
+  }, [])
+  const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
+    update((prev) => ({ ...prev, [key]: value }))
+    setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e))
+  }
+  const input = (key: 'symbol' | 'entryPrice' | 'exitPrice' | 'leverage' | 'size' | 'fee' | 'funding' | 'pnlManual' | 'entryAt' | 'exitAt') => ({
+    name: key,
+    value: v[key],
+    error: errors[key],
+    onChange: (e: { target: { value: string } }) => set(key, e.target.value),
+  })
+  const decimal = { inputMode: 'decimal' as const, autoComplete: 'off' }
+
+  const preview = tradeFromForm(v, existing)
+  const pnl = netPnl(preview)
+  const qty = quantity(preview)
+  const value = positionValue(preview)
+  const closed = v.status === 'closed'
+
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault()
+    if (saving) return
+    if (busy) return toast('이미지 첨부가 끝나면 저장할 수 있어요')
+    const found = validate(v)
+    setErrors(found)
+    const first = Object.keys(found)[0]
+    if (first) {
+      formRef.current?.querySelector<HTMLInputElement>(`[name="${first}"]`)?.focus()
+      return toast('빨간색으로 표시한 칸을 확인해 주세요')
+    }
+    setSaving(true)
+    try {
+      const clashed = await saveTrade(tradeFromForm(v, existing), base)
+      setTouched(false)
+      clearDraft(draftKey)
+      toast(clashed ? '저장했어요. 그 사이 바뀐 이전 내용은 설정에 보관했어요' : '저장했어요')
+      navigate(`/trade/${v.id}`, true)
+    } catch (err) {
+      setSaving(false)
+      toast(`저장하지 못했어요. ${errorMessage(err)}`)
+    }
+  }
+
+  const submitRef = useRef(submit)
+  submitRef.current = submit
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'Enter' || e.code === 'KeyS')) {
+        e.preventDefault()
+        // 입력 중인 칸(이미지 설명 등)이 먼저 반영되게 한 박자 늦춘다
+        const focused = document.activeElement as HTMLElement | null
+        focused?.blur()
+        setTimeout(() => void submitRef.current(), 0)
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+
+  const symbols = [...new Set(trades.map((t) => t.symbol))]
+  const createTag = (field: 'setups' | 'emotions' | 'mistakes') => (tag: string) =>
+    void updateSettings((s) => (s[field].includes(tag) ? s : { ...s, [field]: [...s[field], tag] }))
+
+  return (
+    <form className="page" ref={formRef} onSubmit={submit} noValidate>
+      <PageHeader title={existing ? '매매 수정' : '매매 기록'} />
+      {restored && (
+        <div className="notice row between wrap">
+          <span>작성 중이던 내용을 불러왔어요.</span>
+          <button type="button" className="btn small" onClick={onDiscard}>
+            {existing ? '수정 내용 버리기' : '새로 작성하기'}
+          </button>
+        </div>
+      )}
+
+      <section className="card">
+        <div className="row wrap">
+          <Segmented
+            label="방향"
+            value={v.side}
+            onChange={(x) => set('side', x)}
+            options={[
+              { value: 'long', label: '롱' },
+              { value: 'short', label: '숏' },
+            ]}
+          />
+          <Segmented
+            label="상태"
+            value={v.status}
+            onChange={(x) => {
+              set('status', x)
+              if (x === 'closed' && !v.exitAt) set('exitAt', toLocalInput(new Date()))
+            }}
+            options={[
+              { value: 'closed', label: '청산 완료' },
+              { value: 'open', label: '보유 중' },
+            ]}
+          />
+        </div>
+        <div className="grid cols-3">
+          <Field label="종목" {...input('symbol')} placeholder="BTCUSDT" list="symbols" autoCapitalize="characters" autoComplete="off" autoFocus={!existing && !v.symbol} />
+          <datalist id="symbols">
+            {symbols.map((s) => (
+              <option key={s} value={s} />
+            ))}
+          </datalist>
+          <Field label="진입 시각" type="datetime-local" {...input('entryAt')} />
+          {closed && (
+            <Field
+              label="청산 시각"
+              type="datetime-local"
+              {...input('exitAt')}
+              hint={!existing && v.entryAt && v.exitAt === values.exitAt ? '지금 시각을 채워 뒀어요. 다르면 고쳐 주세요' : undefined}
+            />
+          )}
+          <Field label="진입가" {...input('entryPrice')} {...decimal} />
+          {closed && <Field label="청산가" {...input('exitPrice')} {...decimal} />}
+          <Field label="레버리지 (배)" {...input('leverage')} {...decimal} />
+        </div>
+        <div className="grid cols-3">
+          <div className="field">
+            <span className="label">크기 기준</span>
+            <Segmented
+              label="크기 기준"
+              value={v.sizeMode}
+              onChange={(x) => set('sizeMode', x)}
+              options={[
+                { value: 'margin', label: '증거금' },
+                { value: 'qty', label: '코인 수량' },
+              ]}
+            />
+          </div>
+          <Field
+            label={v.sizeMode === 'margin' ? '증거금 (USDT)' : '수량 (코인)'}
+            {...input('size')}
+            {...decimal}
+            hint={
+              qty !== null && value !== null
+                ? v.sizeMode === 'margin'
+                  ? `수량 ${fmtPrice(qty)} · 포지션 ${fmtMoney(value)} USDT`
+                  : `포지션 ${fmtMoney(value)} USDT`
+                : undefined
+            }
+          />
+        </div>
+        {closed && (
+          <>
+            <div className="grid cols-3">
+              <Field label="수수료 합계 (USDT)" {...input('fee')} {...decimal} placeholder="0" />
+              <Field label="펀딩비 (USDT)" {...input('funding')} inputMode="text" autoComplete="off" placeholder="0" hint="냈으면 -를 붙여요" />
+              <Field
+                label="실현손익 직접 입력 (선택)"
+                {...input('pnlManual')}
+                inputMode="text"
+                autoComplete="off"
+                hint="적으면 계산값 대신 써요. 수수료·펀딩비까지 반영한 순손익"
+              />
+            </div>
+            <div className="preview" aria-live="polite">
+              <span>예상 순손익</span>
+              {pnl === null ? (
+                <span className="muted">값을 입력하면 계산돼요</span>
+              ) : (
+                <strong className={tone(pnl)}>
+                  {fmtSigned(pnl)} USDT
+                  {roe(preview) !== null && <small> {fmtPct(roe(preview), true)}</small>}
+                </strong>
+              )}
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>복기 태그</h2>
+        <TagPicker label="진입 셋업" options={settings.setups} value={v.setups} onChange={(x) => set('setups', x)} onCreate={createTag('setups')} />
+        <TagPicker label="심리 상태" options={settings.emotions} value={v.emotions} onChange={(x) => set('emotions', x)} onCreate={createTag('emotions')} />
+        <TagPicker label="실수" options={settings.mistakes} value={v.mistakes} onChange={(x) => set('mistakes', x)} onCreate={createTag('mistakes')} />
+        <div className="field">
+          <span className="label">원칙을 지켰나요?</span>
+          <Segmented
+            label="원칙 준수"
+            value={v.followedRules === null ? 'none' : v.followedRules ? 'yes' : 'no'}
+            onChange={(x) => set('followedRules', x === 'none' ? null : x === 'yes')}
+            options={[
+              { value: 'yes', label: '지켰어요' },
+              { value: 'no', label: '어겼어요' },
+              { value: 'none', label: '미체크' },
+            ]}
+          />
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>차트 이미지</h2>
+        <ImageAttach liveCaption images={v.images} onBusy={setBusy} onChange={(fn) => update((p) => ({ ...p, images: fn(p.images) }))} />
+      </section>
+
+      <section className="card">
+        <h2>기록</h2>
+        {(
+          [
+            ['reason', '진입 근거', '왜 이 자리에서 들어갔나요? 손절과 목표는 어디였나요?'],
+            ['review', '복기', '계획대로 됐나요? 잘한 점과 아쉬운 점은 무엇인가요?'],
+            ['lesson', '다음에는', '같은 상황이 오면 어떻게 할 건가요?'],
+          ] as const
+        ).map(([key, label, placeholder]) => (
+          <div className="field" key={key}>
+            <label htmlFor={`f-${key}`}>{label}</label>
+            <textarea id={`f-${key}`} rows={key === 'lesson' ? 3 : 5} placeholder={placeholder} value={v[key]} onChange={(e) => set(key, e.target.value)} />
+          </div>
+        ))}
+      </section>
+
+      <div className="form-actions">
+        <button type="button" className="btn" onClick={() => leave('/trades')}>
+          나가기
+        </button>
+        <button type="submit" className="btn primary" disabled={saving}>
+          저장하기 <kbd>⌘↵</kbd>
+        </button>
+      </div>
+    </form>
+  )
+}

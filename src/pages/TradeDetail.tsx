@@ -1,0 +1,184 @@
+import { useEffect } from 'react'
+import { patchTradeText, setTradeDeleted, updateTrade, useStore } from '../data/store.ts'
+import { holdingMinutes, margin, netPnl, positionValue, quantity, roe, tradeDate } from '../lib/calc.ts'
+import { formatDateTime, formatDuration } from '../lib/date.ts'
+import { fmtMoney, fmtPct, fmtPrice, fmtSigned, tone } from '../lib/format.ts'
+import type { Trade } from '../lib/types.ts'
+import { AutoText, Empty, Stat } from '../ui/common.tsx'
+import { Icon } from '../ui/Icon.tsx'
+import { ImageAttach } from '../ui/Images.tsx'
+import { navigate, usePrintRedirect } from '../ui/router.ts'
+import { SideBadge } from '../ui/TradeRow.tsx'
+import { errorMessage, toast } from '../ui/toast.ts'
+import { neighbors } from './Trades.tsx'
+
+export function tradeFacts(t: Trade): [string, string][] {
+  const hold = holdingMinutes(t)
+  const q = quantity(t)
+  const m = margin(t)
+  const value = positionValue(t)
+  const usdt = (n: number | null) => (n === null ? '–' : `${fmtMoney(n)} USDT`)
+  return [
+    ['진입', formatDateTime(t.entryAt)],
+    ['청산', t.exitAt ? formatDateTime(t.exitAt) : '보유 중'],
+    ['보유 시간', hold === null ? '–' : formatDuration(hold)],
+    ['진입가', fmtPrice(t.entryPrice)],
+    ['청산가', fmtPrice(t.exitPrice)],
+    ['수량', fmtPrice(q)],
+    ['증거금', usdt(m)],
+    ['포지션 크기', usdt(value)],
+    ['수수료', `${fmtMoney(t.fee)} USDT`],
+    ['펀딩비', `${fmtSigned(t.funding)} USDT`],
+  ]
+}
+
+export function Tags({ trade }: { trade: Trade }) {
+  const rows: [string, string[]][] = [
+    ['셋업', trade.setups],
+    ['심리', trade.emotions],
+    ['실수', trade.mistakes],
+    ['원칙', trade.followedRules === null ? [] : [trade.followedRules ? '지킴' : '어김']],
+  ]
+  return (
+    <dl className="tag-list">
+      {rows.map(([label, tags]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>
+            {tags.length ? (
+              tags.map((t) => (
+                <span key={t} className="badge">
+                  {t}
+                </span>
+              ))
+            ) : (
+              <span className="muted">–</span>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export function TradeDetail({ id }: { id: string }) {
+  const { trades } = useStore()
+  const trade = trades.find((t) => t.id === id)
+  const near = neighbors(id, trades)
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (e.metaKey || e.ctrlKey || e.altKey || el.closest('input, textarea, select, dialog, svg')) return
+      if (e.key === 'ArrowLeft' && near.newer) navigate(`/trade/${near.newer}`)
+      if (e.key === 'ArrowRight' && near.older) navigate(`/trade/${near.older}`)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [near.newer, near.older])
+  usePrintRedirect(`/report?type=trade&id=${id}`)
+
+  if (!trade) {
+    return (
+      <Empty title="매매를 찾을 수 없어요" detail="삭제했거나 아직 동기화되지 않은 기록일 수 있어요.">
+        <a className="btn" href="#/trades">
+          매매 목록 보기
+        </a>
+      </Empty>
+    )
+  }
+
+  const pnl = netPnl(trade)
+  const remove = async () => {
+    await setTradeDeleted(trade.id, true)
+    navigate('/trades', true)
+    toast(`${trade.symbol} 매매를 삭제했어요`, {
+      label: '되돌리기',
+      run: () => void setTradeDeleted(trade.id, false).then(() => navigate(`/trade/${trade.id}`)),
+    })
+  }
+
+  return (
+    // key: 다른 매매로 넘어갈 때 입력 중인 글이 먼저 저장되고 새로 그려지게
+    <div className="page" key={trade.id}>
+      <div className="row between wrap no-print">
+        <a className="btn text" href="#/trades">
+          <Icon name="left" size={16} /> 매매 목록
+        </a>
+        <div className="row gap-s">
+          <a className={`icon-btn ${near.newer ? '' : 'disabled'}`} href={near.newer ? `#/trade/${near.newer}` : undefined} aria-label="이전 매매 (더 최근)" title="더 최근 매매 (←)">
+            <Icon name="left" />
+          </a>
+          <a className={`icon-btn ${near.older ? '' : 'disabled'}`} href={near.older ? `#/trade/${near.older}` : undefined} aria-label="다음 매매 (더 이전)" title="더 이전 매매 (→)">
+            <Icon name="right" />
+          </a>
+        </div>
+      </div>
+
+      <section className="card">
+        <div className="row between wrap">
+          <div>
+            <div className="row gap-s">
+              <h1>{trade.symbol}</h1>
+              <SideBadge trade={trade} />
+            </div>
+            <div className={`hero ${tone(pnl)}`}>{pnl === null ? '보유 중' : `${fmtSigned(pnl)} USDT`}</div>
+            {pnl !== null && <div className="muted">증거금 대비 {fmtPct(roe(trade), true)}{trade.pnlManual !== null && ' · 실현손익 직접 입력'}</div>}
+          </div>
+          <div className="row gap-s wrap no-print">
+            <a className="btn primary" href={`#/edit/${trade.id}`}>
+              수정하기
+            </a>
+            <a className="btn" href={`#/report?type=trade&id=${trade.id}`}>
+              인쇄하기
+            </a>
+            <button type="button" className="btn danger" onClick={() => void remove()}>
+              삭제하기
+            </button>
+          </div>
+        </div>
+        <div className="stats compact">
+          {tradeFacts(trade).map(([label, value]) => (
+            <Stat key={label} label={label} value={value} />
+          ))}
+        </div>
+        <Tags trade={trade} />
+        <a className="btn text" href={`#/day/${tradeDate(trade)}`}>
+          이 날의 일지 보기 <Icon name="right" size={16} />
+        </a>
+      </section>
+
+      <section className="card">
+        <h2>차트 이미지</h2>
+        <ImageAttach
+          images={trade.images}
+          onChange={(fn) => void updateTrade(trade.id, (t) => ({ ...t, images: fn(t.images) })).catch((e) => toast(errorMessage(e)))}
+        />
+      </section>
+
+      <section className="card">
+        <h2>진입 근거</h2>
+        <p className="prose">{trade.reason || <span className="muted">적어 둔 진입 근거가 없어요.</span>}</p>
+      </section>
+
+      <section className="card">
+        <AutoText
+          target={`trade:${trade.id}:review`}
+          label="복기"
+          value={trade.review}
+          placeholder="계획대로 됐나요? 잘한 점과 아쉬운 점은 무엇인가요?"
+          rows={7}
+          onSave={(value, base) => patchTradeText(trade.id, 'review', value, base)}
+        />
+        <AutoText
+          target={`trade:${trade.id}:lesson`}
+          label="다음에는"
+          value={trade.lesson}
+          placeholder="같은 상황이 오면 어떻게 할 건가요?"
+          rows={3}
+          onSave={(value, base) => patchTradeText(trade.id, 'lesson', value, base)}
+        />
+      </section>
+    </div>
+  )
+}
